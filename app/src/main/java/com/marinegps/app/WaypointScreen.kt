@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -28,12 +31,18 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  val picked=points.filter{it.id in selection}
  var categoryFilter by remember{mutableStateOf("")}
  var categoryMenu by remember{mutableStateOf(false)}
- var search by remember{mutableStateOf("")}
+ var search by rememberSaveable{mutableStateOf("")}
+ var order by rememberSaveable{mutableStateOf(WaypointOrder.NEAREST.name)}
+ var sortMenu by remember{mutableStateOf(false)}
+ var expanded by rememberSaveable{mutableStateOf<Long?>(null)}
  var edit by remember{mutableStateOf<Waypoint?>(null)}
  var remove by remember{mutableStateOf<Waypoint?>(null)}
  var error by remember{mutableStateOf("")}
  var busy by remember{mutableStateOf(false)}
  val fix=currentFix(s)
+ val filtered=remember(points,categoryFilter,search){points.filter{(categoryFilter.isEmpty()||it.category==categoryFilter)&&(it.name.contains(search,true)||it.category.contains(search,true)||it.notes.contains(search,true))}}
+ val ranked=remember(filtered,fix?.latitude,fix?.longitude,order){rankWaypoints(filtered,fix?.latitude,fix?.longitude,WaypointOrder.valueOf(order))}
+ val nearest=ranked.filter{it.metrics!=null}.minByOrNull{it.metrics!!.meters}?.point?.id
  fun create(gps:Boolean){
   val loc=if(gps)currentFix(s) else null
   if(gps&&loc==null){error="No fresh GPS fix";return}
@@ -45,19 +54,38 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  if(error.isNotEmpty())item{Text(tr(error),color=MaterialTheme.colorScheme.error)}
  item{OutlinedTextField(search,{search=it},label={Text(tr("Search waypoints"))},singleLine=true,modifier=Modifier.fillMaxWidth())}
  item{Row(horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){TextButton(onClick=importData){Text(tr("Import locations"))};Box{OutlinedButton(onClick={categoryMenu=true}){Text(tr(categoryFilter.ifBlank{"All categories"}))};DropdownMenu(categoryMenu,{categoryMenu=false}){(listOf("")+categories).forEach{v->DropdownMenuItem(text={Text(tr(v.ifBlank{"All categories"}))},onClick={categoryFilter=v;categoryMenu=false})}}}}}
+ item{Box{OutlinedButton(onClick={sortMenu=true}){Text(tr(WaypointOrder.valueOf(order).label())+" ▾")};DropdownMenu(sortMenu,{sortMenu=false}){WaypointOrder.values().forEach{v->DropdownMenuItem(text={Text(tr(v.label()))},onClick={order=v.name;sortMenu=false})}}}}
+ if(fix==null&&(order==WaypointOrder.NEAREST.name||order==WaypointOrder.FARTHEST.name))item{Text(tr("Distance sorting waits for GPS; showing newest first"),style=MaterialTheme.typography.bodySmall)}
  item{Row{TextButton(onClick={selection=points.map{it.id}.toSet()}){Text(tr("Select all"))};TextButton(onClick={selection=emptySet()}){Text(tr("Clear selection"))}}}
  if(picked.isNotEmpty())item{SelectionActions(TransferData(picked.map{TransferPoint(it.name,it.latitude,it.longitude,it.notes,it.createdAt,it.category,it.accuracy)},emptyList()),{bulkDelete=true})}
  item{Text(tr("saved waypoints")+" • "+points.size)}
- val filtered=points.filter{(categoryFilter.isEmpty()||it.category==categoryFilter)&&(it.name.contains(search,true)||it.category.contains(search,true)||it.notes.contains(search,true))}
- if(filtered.isEmpty())item{Text(tr("No matching waypoints"))}
- items(filtered,key={it.id}){p->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
- Row{Checkbox(p.id in selection,{checked->selection=if(checked)selection+p.id else selection-p.id});Text(p.name,style=MaterialTheme.typography.titleLarge,color=if(p.category=="Hazard")MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}
- Text((if(p.category=="Hazard")"⚠ " else "")+tr(p.category));Text(ltrValue(coordinate(p.latitude,true,format)+" / "+coordinate(p.longitude,false,format)))
+ if(ranked.isEmpty())item{Text(tr("No matching waypoints"))}
+ items(ranked,key={it.point.id}){row->val p=row.point;val m=row.metrics
+ val reliable=m?.let{usableBearing(it,fix?.takeIf{loc->loc.hasAccuracy()}?.accuracy,p.accuracy)}
+ Card(Modifier.fillMaxWidth()){Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Checkbox(p.id in selection,{checked->selection=if(checked)selection+p.id else selection-p.id})
+ Column(Modifier.weight(1f).clickable{expanded=if(expanded==p.id)null else p.id}){
+ Text(p.name,style=MaterialTheme.typography.titleMedium,color=if(p.category=="Hazard")MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+ Text((if(p.category=="Hazard")"⚠ " else "")+tr(p.category)+(if(p.id==nearest) " • "+tr("Nearest match") else ""),style=MaterialTheme.typography.bodySmall)
+ }
+ Column(horizontalAlignment=Alignment.End){
+ Text(m?.let{ltrValue(distanceLabel(it.meters,unit))}?:"—",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+ Text(reliable?.let{ltrValue(cardinalDirection(it)+" "+fmtPoint(it,0)+"°") }?:"—",style=MaterialTheme.typography.bodySmall)
+ }
+ }
+ if(selection.isEmpty())Row(horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
+ TextButton(onClick={expanded=if(expanded==p.id)null else p.id}){Text(tr(if(expanded==p.id)"Hide details" else "Details"))}
+ Button(onClick={navigate(p)},enabled=!busy){Text(tr("Navigate"))}
+ }
+ if(expanded==p.id){
+ Text(ltrValue(coordinate(p.latitude,true,format)+" / "+coordinate(p.longitude,false,format)))
  p.accuracy?.let{Text(tr("Saved GPS accuracy: ± ")+ltrValue(fmtPoint(it.toDouble(),1)+" m"))}
  if(p.notes.isNotBlank())Text(p.notes)
- if(fix!=null){val m=targetMetrics(fix.latitude,fix.longitude,p.latitude,p.longitude);val reliable=usableBearing(m,fix.takeIf{it.hasAccuracy()}?.accuracy,p.accuracy);Text(ltrValue(distanceLabel(m.meters,unit))+" · "+tr("Bearing true: ")+(reliable?.let{ltrValue(fmtPoint(it,1)+"°")}?:tr("Uncertain")))}else Text(tr("Distance / bearing unavailable"))
- if(selection.isEmpty())Row{TextButton(onClick={navigate(p)},enabled=!busy){Text(tr("Navigate"))};TextButton(onClick={edit=p},enabled=!busy){Text(tr("Edit"))};TextButton(onClick={remove=p},enabled=!busy){Text(tr("Delete"))}}
+ if(selection.isEmpty())Row{TextButton(onClick={edit=p},enabled=!busy){Text(tr("Edit"))};TextButton(onClick={remove=p},enabled=!busy){Text(tr("Delete"))}}
+ }
  }}}
+
  }
  if(bulkDelete)AlertDialog(onDismissRequest={bulkDelete=false},title={Text(tr("Confirm deletion"))},text={Text(picked.size.toString())},confirmButton={TextButton(enabled=!busy,onClick={bulkDelete=false;busy=true;scope.launch{try{WaypointDb.get(context).withTransaction{picked.forEach{dao.delete(it)}};selection=emptySet();error=""}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Unable to delete waypoint"}finally{busy=false}}}){Text(tr("Delete"))}},dismissButton={TextButton(onClick={bulkDelete=false}){Text(tr("Cancel"))}})
  edit?.let{p->WaypointEditor(p,{edit=null},{updated->busy=true;scope.launch{try{if(updated.id==0L)dao.insert(updated)else dao.update(updated);edit=null;error=""}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Unable to save waypoint"}finally{busy=false}}},busy)}

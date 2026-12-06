@@ -64,6 +64,7 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  var routesOpen by rememberSaveable{mutableStateOf(false)}
  var dataOpen by rememberSaveable{mutableStateOf(false)}
  var tab by rememberSaveable{mutableIntStateOf(0)}
+ var choosingTarget by rememberSaveable{mutableStateOf(false)}
  var targetId by rememberSaveable{mutableStateOf<Long?>(null)}
  val dao=remember{WaypointDb.get(context).points()}
  val points by remember(dao){dao.observe()}.collectAsState(initial=emptyList())
@@ -93,7 +94,7 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  0->MarineDashboard(s,units,format,request,settings)
  1->SignalScreen(s,usedOnly,{usedOnly=it})
  2->SkyScreen(s,usedOnly,{usedOnly=it})
- 4->if(toolsOpen) MarineTools(s,distance,{w->wreckTarget=w;targetId=null;toolsOpen=false}){toolsOpen=false} else if(routesOpen) RouteScreen(s,distance){routesOpen=false} else if(target!=null) NavigationScreen(s,target,distance,units,session){targetId=null;wreckTarget=null} else if(dataOpen)DataScreen{dataOpen=false}else {TextButton(onClick={toolsOpen=true}){Text(if(arabic)"أدوات البحر والصيد" else "Marine & fishing tools")};TextButton(onClick={routesOpen=true}){Text(if(arabic)"المسارات الملاحية والعودة" else "Routes & TrackBack")};WaypointScreen(s,distance,format,{dataOpen=true}){targetId=it.id}}
+ 4->if(toolsOpen) MarineTools(s,distance,{w->wreckTarget=w;targetId=null;toolsOpen=false}){toolsOpen=false} else if(routesOpen) RouteScreen(s,distance){routesOpen=false} else if(target!=null&&choosingTarget){TextButton(onClick={choosingTarget=false}){Text(tr("Back to navigation"))};WaypointScreen(s,distance,format,{dataOpen=true;choosingTarget=false;targetId=null;wreckTarget=null}){wreckTarget=null;targetId=it.id;choosingTarget=false}} else if(target!=null) NavigationScreen(s,target,distance,units,session,{choosingTarget=true}){targetId=null;wreckTarget=null;choosingTarget=false} else if(dataOpen)DataScreen{dataOpen=false}else {TextButton(onClick={toolsOpen=true}){Text(if(arabic)"أدوات البحر والصيد" else "Marine & fishing tools")};TextButton(onClick={routesOpen=true}){Text(if(arabic)"المسارات الملاحية والعودة" else "Routes & TrackBack")};WaypointScreen(s,distance,format,{dataOpen=true}){targetId=it.id}}
  3->if(dataOpen) DataScreen{dataOpen=false} else LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){
  item{CompactSetting("Language",listOf("system","ar","en"),language,{language=it;prefs.edit().putString("language",it).apply()})}
  item{CompactSetting("Speed units",listOf("kn","km/h","m/s"),units,{units=it;prefs.edit().putString("speed",it).apply()})}

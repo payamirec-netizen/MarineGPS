@@ -31,7 +31,7 @@ internal fun etaSeconds(m:Double,speed:Double?,course:Double?,bearing:Double?):D
  val closing=speed*cos(Math.toRadians(bearing-course))
  return if(closing>0.3)m/closing else null
 }
-@Composable fun NavigationScreen(s:GnssState,target:Waypoint,unit:String,speedUnit:String,session:NavigationSession,stop:()->Unit){
+@Composable fun NavigationScreen(s:GnssState,target:Waypoint,unit:String,speedUnit:String,session:NavigationSession,changeTarget:()->Unit,stop:()->Unit){
  val fix=currentFix(s)
  val m=fix?.let{targetMetrics(it.latitude,it.longitude,target.latitude,target.longitude)}
  val accuracy=fix?.takeIf{it.hasAccuracy()}?.accuracy
@@ -98,6 +98,6 @@ internal fun etaSeconds(m:Double,speed:Double?,course:Double?,bearing:Double?):D
  item{Text(tr("Direct bearing only. No charts, depth or obstacle avoidance. Keep a separate navigation aid."))}
  item{Row(verticalAlignment=Alignment.CenterVertically){Text(tr("Keep screen on"),Modifier.weight(1f));Switch(checked=keepOn,onCheckedChange={keepOn=it;prefs.edit().putBoolean("navigation_keep_on",it).apply()})}}
  }
- OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()){Text(tr("Stop navigation"))}
+ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick=changeTarget,modifier=Modifier.weight(1f)){Text(tr("Change destination"))};OutlinedButton(onClick=stop,modifier=Modifier.weight(1f)){Text(tr("Stop navigation"))}}
  }
 }
