@@ -16,3 +16,10 @@ internal fun rankWaypoints(points:List<Waypoint>,lat:Double?,lon:Double?,order:W
 }
 internal fun WaypointOrder.label()=when(this){WaypointOrder.NEAREST->"Nearest first";WaypointOrder.FARTHEST->"Farthest first";WaypointOrder.NAME->"By name";WaypointOrder.NEWEST->"Newest first"}
 internal fun cardinalDirection(bearing:Double):String=listOf("N","NE","E","SE","S","SW","W","NW")[((bearing+22.5)/45).toInt()%8]
+
+internal fun destinationChoices(points:List<Waypoint>,lat:Double?,lon:Double?,query:String):List<RankedWaypoint>{
+ val search=query.trim()
+ return rankWaypoints(points.filter{
+  validCoordinates(it.latitude,it.longitude)&&(it.name.contains(search,true)||it.category.contains(search,true))
+ },lat,lon,WaypointOrder.NEAREST)
+}

@@ -1,7 +1,10 @@
 package com.marinegps.app
 import androidx.compose.runtime.*
 internal val LocalArabic=compositionLocalOf{false}
-private val translations=mapOf("Nearest first" to "الأقرب أولاً","Farthest first" to "الأبعد أولاً","By name" to "حسب الاسم","Newest first" to "الأحدث أولاً","Nearest match" to "أقرب موقع مطابق","Details" to "التفاصيل","Hide details" to "إخفاء التفاصيل","Change destination" to "تغيير الوجهة","Back to navigation" to "العودة للملاحة","Distance sorting waits for GPS; showing newest first" to "بانتظار GPS لترتيب المسافات؛ تُعرض الأحدث مؤقتاً","Dashboard" to "الرئيسية",
+private val translations=mapOf(
+"Current destination" to "الوجهة الحالية",
+"True north" to "الشمال الحقيقي",
+"Nearest first" to "الأقرب أولاً","Farthest first" to "الأبعد أولاً","By name" to "حسب الاسم","Newest first" to "الأحدث أولاً","Nearest match" to "أقرب موقع مطابق","Details" to "التفاصيل","Hide details" to "إخفاء التفاصيل","Change destination" to "تغيير الوجهة","Back to navigation" to "العودة للملاحة","Distance sorting waits for GPS; showing newest first" to "بانتظار GPS لترتيب المسافات؛ تُعرض الأحدث مؤقتاً","Dashboard" to "الرئيسية",
 "Satellites" to "الأقمار",
 "Sky View" to "السماء",
 "Settings" to "الإعدادات",
