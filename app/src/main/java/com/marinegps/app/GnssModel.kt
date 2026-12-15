@@ -24,9 +24,9 @@ class GnssModel(app:Application):AndroidViewModel(app){
  private var lastSatelliteUpdate=0L
  private val ticker=object:Runnable{override fun run(){val now=SystemClock.elapsedRealtime();mutable.update{it.copy(now=now)};if(running&&manager.isProviderEnabled(LocationManager.GPS_PROVIDER)&&shouldReconnect(now,lastReceived,requestedAt)){requestedAt=now;runCatching{manager.removeUpdates(listener);manager.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000L,0f,listener,Looper.getMainLooper())}.onFailure{mutable.update{it.copy(message="GPS reconnect failed")}}};if(running)handler.postDelayed(this,1000)}}
  private val listener=object:LocationListener{
- override fun onLocationChanged(location:Location){if(!running||!validCoordinates(location.latitude,location.longitude))return;val now=SystemClock.elapsedRealtime();if(!freshFix(now-location.elapsedRealtimeNanos/1000000))return;lastReceived=now;mutable.update{it.copy(location=Location(location),message="Location received",now=SystemClock.elapsedRealtime())}}
- override fun onProviderDisabled(provider:String){mutable.value=GnssState(message="Enable location in Android settings")}
- override fun onProviderEnabled(provider:String){mutable.update{it.copy(message="Acquiring GPS")}}
+ override fun onLocationChanged(location:Location){if(!running||!validCoordinates(location.latitude,location.longitude))return;val now=SystemClock.elapsedRealtime();if(!acceptGpsSample(now,location.elapsedRealtimeNanos,mutable.value.location?.elapsedRealtimeNanos))return;lastReceived=now;mutable.update{it.copy(location=Location(location),message="Location received",now=SystemClock.elapsedRealtime())}}
+ override fun onProviderDisabled(provider:String){if(!running)return;mutable.value=GnssState(message="Enable location in Android settings")}
+ override fun onProviderEnabled(provider:String){if(!running)return;mutable.update{it.copy(message="Acquiring GPS")}}
  @Deprecated("Legacy callback") override fun onStatusChanged(provider:String?,status:Int,extras:android.os.Bundle?){}
  }
  private val callback=object:GnssStatus.Callback(){

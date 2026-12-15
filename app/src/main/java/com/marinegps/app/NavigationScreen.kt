@@ -89,10 +89,10 @@ internal fun etaSeconds(m:Double,speed:Double?,course:Double?,bearing:Double?):D
  Text("SOG: "+(speed?.let{ltrValue(speedLabel(it,speedUnit))}?:"—"))
  Text(tr("Phone heading true: ")+(heading?.let{ltrValue(fmtPoint(it,1)+"°")}?:"—"))
  if(headingUp)Text(tr("Compass: ")+tr(headingInfo.status),style=MaterialTheme.typography.bodySmall)
- Text(tr("GPS fix age: ")+(fix?.let{((android.os.SystemClock.elapsedRealtime()-it.elapsedRealtimeNanos/1000000L).coerceAtLeast(0)/1000).toString()+" s"}?:"—"))
+ GpsReading(s,fix)
  Text("COG true: "+(course?.let{fmtPoint(it,1)+"°"}?:("— ("+tr(reason.orEmpty())+")")))
  Text(tr("ETA (current closing speed): ")+(eta?.let{fmtPoint(it/60,1)+" min"}?:"—"))
- Text(tr("GPS accuracy: ")+(accuracy?.let{"± "+fmtPoint(it.toDouble(),1)+" m"}?:"—"))
+
 
  }}}
  item{Text(tr("Direct bearing only. No charts, depth or obstacle avoidance. Keep a separate navigation aid."))}

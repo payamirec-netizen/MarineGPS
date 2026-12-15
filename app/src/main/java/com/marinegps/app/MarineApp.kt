@@ -115,15 +115,15 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
 }
 @Composable private fun MarineDashboard(s:GnssState,units:String,format:String,request:()->Unit,settings:()->Unit){
  val loc=s.location
- val age=loc?.let{(s.now-it.elapsedRealtimeNanos/1000000L).coerceAtLeast(0)/1000}
- val fresh=loc!=null&&age!=null&&age<=5
+ val fix=currentFix(s)
+ val fresh=fix!=null
  val speed=if(fresh&&loc!!.hasSpeed())number(loc.speed.toDouble()*when(units){"kn"->3600.0/1852;"km/h"->3.6;else->1.0})+" "+units else "—"
  LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=16.dp)){
- item{Text(if(fresh)tr("GPS FIX")+" · "+age+" s" else if(loc!=null)tr("STALE FIX") else tr(s.message),color=MaterialTheme.colorScheme.primary)}
+ item{GpsReading(s,fix)}
  if(s.message.contains("permission"))item{Button(onClick=request){Text(tr("Grant precise location"))}}
  if(s.message.contains("Enable location"))item{Button(onClick=settings){Text(tr("Enable GPS"))}}
  item{Card(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(tr("Speed over ground"));Text(speed,fontSize=34.sp);Text(tr("True course: ")+if(fresh&&loc!=null&&courseReason(loc.takeIf{it.hasSpeed()}?.speed?.toDouble(),loc.takeIf{it.hasBearing()}?.bearing?.toDouble(),loc.takeIf{it.hasBearingAccuracy()}?.bearingAccuracyDegrees?.toDouble())==null)number(loc.bearing.toDouble())+"°" else "—")}}}
- item{DataCard("Horizontal accuracy",if(fresh&&loc!!.hasAccuracy())"± "+number(loc.accuracy.toDouble())+" m · "+tr(when{loc.accuracy<=5->"Good";loc.accuracy<=15->"Moderate";else->"Poor"}) else "—")}
+ item{DataCard("Horizontal accuracy",if(fresh&&loc!!.hasAccuracy())"± "+number(loc.accuracy.toDouble())+" m · "+tr(gpsQuality(loc.accuracy)) else "—")}
  item{DataCard("Coordinates",if(fresh)coordinate(loc!!.latitude,true,format)+"\n"+coordinate(loc.longitude,false,format) else "—")}
  item{DataCard("Altitude (ellipsoid)",if(fresh&&loc!!.hasAltitude())number(loc.altitude)+" m" else "—")}
  item{DataCard("Unique satellites",groups(s).count{g->g.any{it.used}}.toString()+" "+tr("used")+" / "+groups(s).size+" "+tr("visible"))}

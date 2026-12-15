@@ -1,5 +1,6 @@
 package com.marinegps.app
 import android.os.SystemClock
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.room.withTransaction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,6 +24,32 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private class WaypointAnchor {
+    var visit = -1
+    var fresh = false
+    var first: Long? = null
+}
+
+@Composable internal fun GpsReading(s:GnssState, fix:android.location.Location?) {
+    val age=s.location?.let { (SystemClock.elapsedRealtime()-it.elapsedRealtimeNanos/1_000_000L).coerceAtLeast(0)/1000 }
+    val elapsed=if(age!=null) " • "+ltrValue(age.toString()+" "+tr("sec")) else ""
+    val accuracy=fix?.takeIf { it.hasAccuracy() }?.accuracy
+    val grade=gpsQuality(accuracy)
+    val label=when {
+        fix==null && age!=null -> tr("GPS updates stopped")
+        fix==null -> tr(s.message)
+        grade=="Unknown accuracy" -> "GPS • "+tr(grade)
+        else -> "GPS "+ltrValue("± "+fmtPoint(accuracy!!.toDouble(),1)+" m")+" • "+tr(grade)
+    }
+    val ink=when {
+        fix==null || grade=="Poor" -> MaterialTheme.colorScheme.error
+        grade=="Good" -> MaterialTheme.colorScheme.primary
+        MaterialTheme.colorScheme.background.luminance()<0.5f -> androidx.compose.ui.graphics.Color(0xFFFFC857)
+        else -> androidx.compose.ui.graphics.Color(0xFF895000)
+    }
+    Text(label+elapsed,style=MaterialTheme.typography.bodySmall,color=ink)
+}
 
 private val categories=listOf("Fishing","Anchorage","Departure","Hazard","Other")
 internal fun currentFix(s:GnssState)=s.location?.takeIf{freshFix(SystemClock.elapsedRealtime()-it.elapsedRealtimeNanos/1000000L)&&validCoordinates(it.latitude,it.longitude)}
@@ -38,7 +66,7 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  val listState=rememberLazyListState()
  var bulkDelete by remember{mutableStateOf(false)}
  val picked=points.filter{it.id in selection}
- var categoryFilter by remember{mutableStateOf("")}
+ var categoryFilter by rememberSaveable{mutableStateOf("")}
  var categoryMenu by remember{mutableStateOf(false)}
  var search by rememberSaveable{mutableStateOf("")}
  var order by rememberSaveable{mutableStateOf(WaypointOrder.NEAREST.name)}
@@ -52,6 +80,28 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  val filtered=remember(points,categoryFilter,search){points.filter{(categoryFilter.isEmpty()||it.category==categoryFilter)&&(it.name.contains(search,true)||it.category.contains(search,true)||it.notes.contains(search,true))}}
  val ranked=remember(filtered,fix?.latitude,fix?.longitude,order){rankWaypoints(filtered,fix?.latitude,fix?.longitude,WaypointOrder.valueOf(order))}
  val nearest=ranked.filter{it.metrics!=null}.minByOrNull{it.metrics!!.meters}?.point?.id
+ // Compose normally keeps the first visible waypoint ID anchored on re-sort.
+ // Override that anchor only for the events below, before the next measure.
+ var visit by remember { mutableIntStateOf(0) }
+ LifecycleStartEffect(Unit) {
+     visit++
+     onStopOrDispose { }
+ }
+ val anchor = remember { WaypointAnchor() }
+ val scrolled by remember { derivedStateOf { listState.canScrollBackward } }
+ val blocked = managing || busy || edit != null || remove != null || bulkDelete ||
+     sortMenu || categoryMenu || actionsMenu || listState.isScrollInProgress
+ SideEffect {
+     val first = ranked.firstOrNull()?.point?.id
+     if (resetNearest(WaypointOrder.valueOf(order), search.isNotEmpty(), blocked,
+             visit != anchor.visit, fix != null && !anchor.fresh,
+             !listState.canScrollBackward, first != anchor.first)) {
+         listState.requestScrollToItem(0)
+     }
+     anchor.visit = visit
+     anchor.fresh = fix != null
+     anchor.first = first
+ }
  fun create(gps:Boolean){
   val loc=if(gps)currentFix(s) else null
   if(gps&&loc==null){error="No fresh GPS fix";return}
@@ -61,7 +111,7 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
  Column(Modifier.weight(1f)){
  Text(tr("saved waypoints")+" • "+points.size,style=MaterialTheme.typography.titleMedium)
- Text(if(fix!=null)tr("GPS connected")+(fix.takeIf{it.hasAccuracy()}?.let{" • "+ltrValue("± "+fmtPoint(it.accuracy.toDouble(),1)+" m")}?:"") else tr("Waiting for GPS"),style=MaterialTheme.typography.bodySmall,color=if(fix!=null)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+ GpsReading(s,fix)
  }
  if(back!=null)TextButton(onClick=back){Text(tr("Back"))}
  Box{IconButton(onClick={actionsMenu=true}){Text("⋮",style=MaterialTheme.typography.headlineSmall)}
@@ -74,7 +124,15 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  if(routes!=null)DropdownMenuItem(text={Text(tr("Routes & TrackBack"))},onClick={actionsMenu=false;routes()})
  }}
  }
- OutlinedTextField(search,{search=it;scope.launch{listState.scrollToItem(0)}},placeholder={Text(tr("Search waypoints"))},singleLine=true,modifier=Modifier.fillMaxWidth(),trailingIcon={if(search.isNotEmpty())IconButton(onClick={search="";scope.launch{listState.scrollToItem(0)}}){Text("×")}})
+ OutlinedTextField(search,{search=it;scope.launch{listState.scrollToItem(0)}},placeholder={Text(tr("Search waypoints"))},singleLine=true,modifier=Modifier.fillMaxWidth(),trailingIcon={Row(verticalAlignment=Alignment.CenterVertically){
+ if(!managing && nearest!=null && (scrolled || order!=WaypointOrder.NEAREST.name)){
+     FilledTonalButton(onClick={
+         order=WaypointOrder.NEAREST.name
+         expanded=null
+         listState.requestScrollToItem(0)
+     },contentPadding=PaddingValues(horizontal=8.dp)){Text("↑ "+tr("Back to nearest"))}
+ }
+ if(search.isNotEmpty())IconButton(onClick={search="";scope.launch{listState.scrollToItem(0)}}){Text("×")}}})
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
  Box(Modifier.weight(1f)){OutlinedButton(onClick={sortMenu=true},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=8.dp)){Text(tr(WaypointOrder.valueOf(order).label())+" ▾",maxLines=1)};DropdownMenu(sortMenu,{sortMenu=false}){WaypointOrder.values().forEach{v->DropdownMenuItem(text={Text(tr(v.label()))},onClick={order=v.name;sortMenu=false;scope.launch{listState.scrollToItem(0)}})}}}
  Box(Modifier.weight(1f)){OutlinedButton(onClick={categoryMenu=true},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=8.dp)){Text(tr(categoryFilter.ifBlank{"All categories"})+" ▾",maxLines=1,overflow=TextOverflow.Ellipsis)};DropdownMenu(categoryMenu,{categoryMenu=false}){(listOf("")+categories).forEach{v->DropdownMenuItem(text={Text(tr(v.ifBlank{"All categories"}))},onClick={categoryFilter=v;categoryMenu=false;scope.launch{listState.scrollToItem(0)}})}}}

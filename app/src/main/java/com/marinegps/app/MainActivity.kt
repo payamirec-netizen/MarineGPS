@@ -21,7 +21,7 @@ import java.util.Locale
 class MainActivity:ComponentActivity(){
  private lateinit var model:GnssModel
  private val notifications=registerForActivityResult(ActivityResultContracts.RequestPermission()){}
- private val permission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))model.start()}
+ private val permission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))model.start()}
  override fun onCreate(savedInstanceState:Bundle?){
  super.onCreate(savedInstanceState)
  model=ViewModelProvider(this)[GnssModel::class.java]
@@ -34,14 +34,14 @@ class MainActivity:ComponentActivity(){
  }
  }
  }
- override fun onResume(){super.onResume();model.start()}
- override fun onPause(){model.stop();super.onPause()}
+ override fun onStart(){super.onStart();model.start()}
+ override fun onStop(){model.stop();super.onStop()}
 }
 private fun fmt(value:Double,digits:Int=1)=String.format(Locale.US,"%."+digits+"f",value)
 @Composable fun Dashboard(s:GnssState,request:()->Unit,settings:()->Unit){
  val loc=s.location
  val age=loc?.let{(s.now-it.elapsedRealtimeNanos/1000000L).coerceAtLeast(0)/1000}
- val fresh=loc!=null&&age!=null&&age<=5
+ val fresh=currentFix(s)!=null
  Scaffold{padding->
  LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=20.dp)){
  item{Text("Marine GPS",style=MaterialTheme.typography.headlineLarge);Text("Native GNSS • Offline",color=MaterialTheme.colorScheme.primary)}
