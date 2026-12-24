@@ -2,7 +2,7 @@ name: Coastal forecast coverage study
 on:
   push:
     branches: ['research/aden-coastal-forecast']
-    paths: ['research/coastal-forecast/probe.py', '.github/workflows/coastal-forecast-check.yml']
+    paths: ['research/coastal-forecast/probe.py', 'research/coastal-forecast/benchmark.py', '.github/workflows/coastal-forecast-check.yml']
 permissions:
   contents: read
 jobs:
@@ -14,3 +14,5 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 research/coastal-forecast/probe.py
+        if: github.event.created
+      - run: python3 research/coastal-forecast/benchmark.py
