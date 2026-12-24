@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/launcher_background" />
+    <foreground>
+        <layer-list>
+            <item android:drawable="@drawable/ic_launcher_mark" />
+            <!-- Add the gold eye only to the full-color icon. -->
+            <item>
+                <vector
+                    android:width="108dp"
+                    android:height="108dp"
+                    android:viewportWidth="1881"
+                    android:viewportHeight="1881">
+                    <group android:translateX="313.5" android:translateY="313.5">
+                        <path
+                            android:fillColor="#FECB52"
+                            android:pathData="M600,905 a28,28 0,1 0 56,0 a28,28 0,1 0 -56,0 Z" />
+                    </group>
+                </vector>
+            </item>
+        </layer-list>
+    </foreground>
+    <monochrome android:drawable="@drawable/ic_launcher_mark" />
+</adaptive-icon>
