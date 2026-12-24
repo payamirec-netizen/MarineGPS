@@ -7,6 +7,8 @@ from datetime import datetime
 import io
 import math
 from statistics import mean
+from urllib.error import URLError, HTTPError
+from time import sleep
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -28,7 +30,7 @@ def observations(month):
         if row.get('station') != 'OYAA':
             continue
         dt = datetime.fromisoformat(row['valid'])
-        if dt.minute or dt.second or dt.month != month or dt.year != 2026:
+        if dt.day > 30 or dt.minute or dt.second or dt.month != month or dt.year != 2026:
             continue
         try:
             speed = float(row['sknt'])
@@ -49,7 +51,15 @@ def forecast(service, month, model, series):
               'start_date': f'2026-{month:02}-01', 'end_date': f'2026-{month:02}-30',
               'hourly': ','.join(fields), 'wind_speed_unit': 'kn', 'models': model,
               'cell_selection': 'land'}
-    res = fetch('https://previous-runs-api.open-meteo.com/v1/forecast', params)
+    url = 'https://previous-runs-api.open-meteo.com/v1/forecast'
+    try:
+        res = fetch(url, params, timeout=30)
+    except HTTPError:
+        raise
+    except (TimeoutError, URLError):
+        # Retry once on transport errors only.
+        sleep(3)
+        res = fetch(url, params, timeout=30)
     data = res['hourly']
     if res['hourly_units'][fields[0]] != 'kn' or res['utc_offset_seconds'] != 0:
         raise ValueError('units')
@@ -66,7 +76,13 @@ def forecast(service, month, model, series):
 def score(obs, fc, times, direction_times):
     delta = [fc[t][0] - obs[t][0] for t in times]
     angles = [abs((fc[t][1] - obs[t][1] + 180) % 360 - 180) for t in direction_times]
-    return dict(n=len(delta), mae=round(mean(map(abs, delta)), 2), bias=round(mean(delta), 2),
+    days = [[t for t in times if t[:10] == date] for date in sorted({t[:10] for t in times})]
+    peaks = [max(fc[t][0] for t in d) - max(obs[t][0] for t in d) for d in days if len(d) == 24]
+    strongest = [fc[t][0] - obs[t][0] for t in times if obs[t][0] >= 15]
+    return dict(complete_days=len(peaks), peak_mae=round(mean(map(abs, peaks)), 2) if peaks else None,
+                peak_bias=round(mean(peaks), 2) if peaks else None, strong_n=len(strongest),
+                strong_bias=round(mean(strongest), 2) if strongest else None,
+                n=len(delta), mae=round(mean(map(abs, delta)), 2), bias=round(mean(delta), 2),
                 p90=round(sorted(map(abs, delta))[math.ceil(len(delta)*.9)-1], 2),
                 angle_n=len(angles), angle_mae=round(mean(angles), 1) if angles else None)
 
@@ -80,8 +96,8 @@ def wind(service, month):
     for model in MODELS:
         check(model, forecast, month, model, series)
     times = sorted(set(obs).intersection(*(set(f) for f in series.values())))
-    if not series or not times:
-        emit(service, month=month, overlap=0)
+    if len(series) != len(MODELS)*len(LEADS) or not times:
+        emit(service, month=month, incomplete=True)
         return
     # Compare identical timestamps. Exclude light observed winds and missing directions.
     angle_times = [t for t in times if obs[t][0] >= 5 and finite(obs[t][1])

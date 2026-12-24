@@ -32,9 +32,9 @@ def emit(service, **data):
     print('PROBE', json.dumps(dict(service=service, **data), separators=(',', ':')), flush=True)
 
 
-def fetch(base, params):
+def fetch(base, params, timeout=18):
     request = Request(base + '?' + urlencode(params, safe=','), headers={'User-Agent': UA})
-    with urlopen(request, timeout=18) as response:
+    with urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
 
