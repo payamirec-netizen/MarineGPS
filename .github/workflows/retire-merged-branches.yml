@@ -1,0 +1,46 @@
+name: Retire six merged pre-RC branches
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/retire-merged-branches.yml]
+
+permissions: {}
+jobs:
+  retire:
+    # One-time migration. Only act immediately after RC7, never on a later update.
+    if: github.event.before == '2a1ec69a012efcc0bee6f4238c7c74de2ba27643' && github.repository == 'payamirec-netizen/MarineGPS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Retire only the reviewed heads with an atomic compare-and-delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --no-tags origin main
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$RELEASE" "$GITHUB_SHA"
+          leases=()
+          removals=()
+          while read -r sha name; do
+            ref="refs/heads/$name"
+            git merge-base --is-ancestor "$sha" "$RELEASE"
+            test "$(git ls-remote --heads origin "$ref" | cut -f1)" = "$sha"
+            leases+=("--force-with-lease=$ref:$sha")
+            removals+=(":$ref")
+          done <<'BRANCHES'
+          a1230cf6948c4e2a6049edf86e109768d5e3c326 feature/v0.5.0-track-recording
+          a49acaa7d3effa35ceba5952734fdf1a33ec8c96 feature/v0.6.0-data-sharing
+          545e288ca023ae5f25913d1dba2f477d75bbcb26 feature/v0.6.1-arabic-smart-management
+          402453a5325757d11fd5ad9e5ea5fc473f9e0449 feature/v0.6.2-ui-localization-polish
+          f78f0aaf21157b7bed75564685fff1c9476d6d5a feature/v0.7.0-routes-trackback
+          f0778cabc27e9a7d93df427574d5082f85283aeb research/yemen-shipwrecks
+          BRANCHES
+          test "${#removals[@]}" -eq 6
+          git push --atomic "${leases[@]}" origin "${removals[@]}"

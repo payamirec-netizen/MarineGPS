@@ -1,0 +1,55 @@
+name: Publish verified Android candidate
+on:
+  push:
+    branches: [main]
+    paths: [.github/mobile-candidate.json]
+
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Promote the verified APK from the previous main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_COMMIT: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/contents/.github/mobile-candidate.json?ref=$GITHUB_SHA" --jq .content | base64 -d > candidate.json
+          version=$(jq -er '.version' candidate.json)
+          run=$(jq -er '.run' candidate.json)
+          expected=$(jq -er '.sha256' candidate.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-RC[0-9]+$ ]]
+          [[ "$run" =~ ^[0-9]+$ && "$expected" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$EXPECTED_COMMIT" '
+            .head_sha == $sha and .conclusion == "success" and .head_branch == "main" and
+            .event == "push" and .path == ".github/workflows/build.yml"' >/dev/null
+          gh run download "$run" --name MarineGPS-release --dir verified
+          apk="MarineGPS-v$version.apk"
+          cp verified/app/build/outputs/apk/release/app-release.apk "$apk"
+          echo "$expected  $apk" | sha256sum --check
+          test "$(head -n1 verified/build-provenance.txt)" = "$EXPECTED_COMMIT"
+          grep -Fx MATCH verified/reproducibility.txt
+          grep -F "versionName='$version'" verified/apk-info.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 8280d01969ce8128fdb5940eea83010ec69385e9fdb6dc6ecfdeed07974106c9' verified/signing-report.txt
+          python3 - "$apk" "MarineGPS-${version##*-}-Mobile.zip" <<'PYTHON'
+          import sys, zipfile
+          from pathlib import Path
+          apk, mobile = sys.argv[1:]
+          data = Path(apk).read_bytes()
+          with zipfile.ZipFile(mobile, 'w') as archive:
+              entry = zipfile.ZipInfo(apk, date_time=(2026, 12, 24, 0, 0, 0))
+              entry.compress_type = zipfile.ZIP_DEFLATED
+              archive.writestr(entry, data)
+          with zipfile.ZipFile(mobile) as archive:
+              assert archive.namelist() == [apk] and archive.read(apk) == data
+          PYTHON
+          sha256sum "$apk" MarineGPS-*-Mobile.zip > SHA256SUMS.txt
+          gh release create "v$version" --target "$EXPECTED_COMMIT" --prerelease \
+            --title "MarineGPS $version" --notes "Android field-test build. Install the APK, or extract the identical APK from the ZIP. Keep your existing installation and export a backup before updating." \
+            "$apk" MarineGPS-*-Mobile.zip SHA256SUMS.txt

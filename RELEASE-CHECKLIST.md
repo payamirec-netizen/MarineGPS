@@ -4,7 +4,7 @@
 
 - [x] RC6 baseline, build [51547134466](https://github.com/payamirec-netizen/MarineGPS/actions/runs/51547134466). All 72 tests passed, both APKs matched, and the launcher icon and signing certificate were verified.
 - [x] Wreck snapshot and release dependency locks committed. Actions pinned.
-- [ ] Verify RC7 reports, both clean builds, offline manifest, launcher resources, and certificate using the [build checks](BUILD-REPRODUCIBILITY.md).
+- [x] RC7 [build 51549542867](https://github.com/payamirec-netizen/MarineGPS/actions/runs/51549542867). All 79 tests passed across 25 suites. Clean builds matched. Offline permissions, icon resources and signing certificate verified.
 - [ ] Export a backup. Install RC7 over an older signed build on a device. Check the icon, waypoint count, tracks, settings and catches before and after the upgrade.
 
 ## Field checks
