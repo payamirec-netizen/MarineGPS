@@ -84,17 +84,46 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  val dark=when(appearance){"Dark"->true;"Light"->false;else->isSystemInDarkTheme()}
  CompositionLocalProvider(LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
  MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0),secondaryContainer=Color(0xFF204C47))else lightColorScheme(primary=Color(0xFF006B59),secondaryContainer=Color(0xFFB5EBDD))){
- Scaffold(bottomBar={NavigationBar{labels.forEachIndexed{i,label->NavigationBarItem(selected=tab==i,onClick={tab=i;dataOpen=false;toolsOpen=false},icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})}}}){padding->
+ Scaffold(bottomBar={NavigationBar{labels.forEachIndexed{i,label->NavigationBarItem(selected=tab==i,onClick={tab=i;dataOpen=false;toolsOpen=false;if(i!=4)choosingTarget=false},icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})}}}){padding->
  Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)){
+ if (!(tab == 4 && target != null && choosingTarget)) {
  Text("Marine GPS",style=if(tab==4)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,modifier=Modifier.padding(top=if(tab==4)4.dp else 12.dp))
  Text((if(tab==4&&target!=null)"Navigation" else labels[tab]).let{tr(it)}+" • "+tr("Native GNSS"),color=MaterialTheme.colorScheme.primary)
  Spacer(Modifier.height(if(tab==4)4.dp else 12.dp))
+ }
  when(tab){
  5->TrackScreen(request,distance,units)
  0->MarineDashboard(s,units,format,request,settings)
  1->SignalScreen(s,usedOnly,{usedOnly=it})
  2->SkyScreen(s,usedOnly,{usedOnly=it})
- 4->if(toolsOpen) MarineTools(s,distance,{w->wreckTarget=w;targetId=null;toolsOpen=false}){toolsOpen=false} else if(routesOpen) RouteScreen(s,distance){routesOpen=false} else if(target!=null&&choosingTarget){WaypointScreen(s,distance,format,{dataOpen=true;choosingTarget=false;targetId=null;wreckTarget=null},back={choosingTarget=false}){wreckTarget=null;targetId=it.id;choosingTarget=false}} else if(target!=null) NavigationScreen(s,target,distance,units,session,{choosingTarget=true}){targetId=null;wreckTarget=null;choosingTarget=false} else if(dataOpen)DataScreen{dataOpen=false}else {WaypointScreen(s,distance,format,{dataOpen=true},tools={toolsOpen=true},routes={routesOpen=true}){targetId=it.id}}
+ 4 -> when {
+     toolsOpen -> MarineTools(s, distance, { w ->
+         wreckTarget = w
+         targetId = null
+         toolsOpen = false
+     }) { toolsOpen = false }
+     routesOpen -> RouteScreen(s, distance) { routesOpen = false }
+     target != null && choosingTarget -> DestinationPicker(
+         state = s, points = points, activeId = targetId, distanceUnit = distance,
+         onBack = { choosingTarget = false },
+         onSelect = { point ->
+             wreckTarget = null
+             targetId = point.id
+             choosingTarget = false
+         }
+     )
+     target != null -> NavigationScreen(s, target, distance, units, session, { choosingTarget = true }) {
+         targetId = null
+         wreckTarget = null
+         choosingTarget = false
+     }
+     dataOpen -> DataScreen { dataOpen = false }
+     else -> WaypointScreen(s, distance, format, { dataOpen = true },
+         tools = { toolsOpen = true }, routes = { routesOpen = true }) {
+         targetId = it.id
+         choosingTarget = false
+     }
+ }
  3->if(dataOpen) DataScreen{dataOpen=false} else LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){
  item{CompactSetting("Language",listOf("system","ar","en"),language,{language=it;prefs.edit().putString("language",it).apply()})}
  item{CompactSetting("Speed units",listOf("kn","km/h","m/s"),units,{units=it;prefs.edit().putString("speed",it).apply()})}

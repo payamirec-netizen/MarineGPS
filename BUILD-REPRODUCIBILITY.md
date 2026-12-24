@@ -1,3 +1,15 @@
-# RC2 build reproducibility
+# Android release reproducibility
 
-Run 46067353553: both builds have identical decompressed entries, entry order and compared ZIP metadata; signing block hashes differ. Final APK contains v2 RSA PKCS#1 SHA-256 (0x0103), optional dependency metadata block 0x504b4453, and padding. Optional encrypted dependency metadata is a plausible source of randomness; disable includeInApk and compare individual block hashes in the next build. This is a hypothesis pending verification, not proof. The permanent signing certificate remains unchanged. Java patch is not pinned. Field approval remains required.
+The build workflow assembles and tests the release, then runs a clean second build with the Gradle build cache disabled and tasks forced to run again. Compare these files from the same commit and runner. A different version or source revision should normally change the hash.
+
+- Check the commit and SHA-256 in `build-provenance.txt` against the extracted APK.
+- Require identical SHA-256 values and a final `MATCH` in `reproducibility.txt`. The two APKs are also compared byte for byte.
+- Require an empty `apk-diff.txt` and inspect the ZIP order and signing block hashes in `apk-metadata-diff.txt`.
+- Check successful v2 signature verification, a single signer, and certificate SHA-256 `8280d01969ce8128fdb5940eea83010ec69385e9fdb6dc6ecfdeed07974106c9`.
+- Check the expected application ID, release version, icon and non-debuggable manifest, no INTERNET permission, and zero failures, errors or skipped tests in all release XML reports.
+
+## Evidence
+
+RC2 run 46067353553 showed identical decompressed entries but different signing blocks. The build now sets `dependenciesInfo.includeInApk = false` without changing the signing key. RC5 run 49659994914 and RC6 run 51547134466 each produced identical release APKs across both builds. RC6 APK SHA-256 was `c5e3b8c345f9b181ca431f2806ffec07e024adc84d697cf5fc9810ac38495015`.
+
+The comparison checks repeatability on one runner. The Java patch version and runner image can change. Independent builds on other machines are not covered.

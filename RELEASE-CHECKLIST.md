@@ -1,10 +1,18 @@
-# MarineGPS 1.0.0 stable readiness
+# MarineGPS 1.0.0 release readiness
 
-- [x] RC2 Release build 46067353553: 60 tests passed; final APK v2 signature verified; permanent certificate matches; no INTERNET; non-debuggable.
-- [x] Wreck snapshot and release dependency locks committed; actions pinned.
-- [ ] Confirm clean-build binary equality after disabling optional APK dependency metadata (no signing key change).
-- [ ] Verify upgrade on device without data loss, offline GNSS, compass, routes, TrackBack and recording recovery.
-- [ ] Verify anchor alarms and notifications with screen off; catch log and backup restore.
-- [ ] Only after field approval bump versionCode to 23 and versionName to 1.0.0; build, verify and publish.
+## Build and installation
 
-Historical wreck positions are not safe destinations. Backup across separate databases is not atomic. MarineGPS is not certified marine navigation equipment.
+- [x] RC6 baseline, build [51547134466](https://github.com/payamirec-netizen/MarineGPS/actions/runs/51547134466). All 72 tests passed, both APKs matched, and the launcher icon and signing certificate were verified.
+- [x] Wreck snapshot and release dependency locks committed. Actions pinned.
+- [ ] Verify RC7 reports, both clean builds, offline manifest, launcher resources, and certificate using the [build checks](BUILD-REPRODUCIBILITY.md).
+- [ ] Export a backup. Install RC7 over an older signed build on a device. Check the icon, waypoint count, tracks, settings and catches before and after the upgrade.
+
+## Field checks
+
+- [ ] Start navigation, open **Change destination** with at least 60 saved points, and check distance order. The current row is disabled. Choose a new point by tapping its row. Verify system Back preserves the current target.
+- [ ] Scroll down, background the app, change position, and return. Confirm the nearest point appears at the top after a fresh fix. Test loss and recovery of GPS, split screen, Arabic search, and the manual return-to-nearest button.
+- [ ] Check offline GNSS, compass and bearing accuracy, routes, TrackBack, recovery of interrupted recordings, and screen-off anchor alerts and notifications.
+- [ ] Check catch logging and backup restore using a test copy. Restore across separate databases is not atomic.
+- [ ] After field approval only, use a version code greater than all shipped candidates, set version name to 1.0.0, repeat the checks, and publish the stable release.
+
+Historical wreck positions are not safe destinations. MarineGPS is not certified marine navigation equipment.

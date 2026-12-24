@@ -4,6 +4,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.room.withTransaction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,35 @@ private class WaypointAnchor {
     var first: Long? = null
 }
 
+// Both lists must release Compose's item-key scroll anchor on a new visible
+// session or a recovered GPS fix, while leaving active user actions alone.
+@Composable
+internal fun FollowNearest(
+    listState: LazyListState,
+    firstId: Long?,
+    fresh: Boolean,
+    order: WaypointOrder,
+    searching: Boolean,
+    blocked: Boolean = false
+) {
+    var visit by remember { mutableIntStateOf(0) }
+    LifecycleStartEffect(Unit) {
+        visit++
+        onStopOrDispose { }
+    }
+    val anchor = remember(listState) { WaypointAnchor() }
+    SideEffect {
+        if (resetNearest(order, searching, blocked || listState.isScrollInProgress,
+                visit != anchor.visit, fresh && !anchor.fresh,
+                !listState.canScrollBackward, firstId != anchor.first)) {
+            listState.requestScrollToItem(0)
+        }
+        anchor.visit = visit
+        anchor.fresh = fresh
+        anchor.first = firstId
+    }
+}
+
 @Composable internal fun GpsReading(s:GnssState, fix:android.location.Location?) {
     val age=s.location?.let { (SystemClock.elapsedRealtime()-it.elapsedRealtimeNanos/1_000_000L).coerceAtLeast(0)/1000 }
     val elapsed=if(age!=null) " • "+ltrValue(age.toString()+" "+tr("sec")) else ""
@@ -54,7 +84,7 @@ private class WaypointAnchor {
 private val categories=listOf("Fishing","Anchorage","Departure","Hazard","Other")
 internal fun currentFix(s:GnssState)=s.location?.takeIf{freshFix(SystemClock.elapsedRealtime()-it.elapsedRealtimeNanos/1000000L)&&validCoordinates(it.latitude,it.longitude)}
 internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
-@Composable fun WaypointScreen(s:GnssState,unit:String,format:String,importData:()->Unit,tools:(()->Unit)?=null,routes:(()->Unit)?=null,back:(()->Unit)?=null,navigate:(Waypoint)->Unit){
+@Composable fun WaypointScreen(s:GnssState,unit:String,format:String,importData:()->Unit,tools:(()->Unit)?=null,routes:(()->Unit)?=null,navigate:(Waypoint)->Unit){
  val context=LocalContext.current
  val dao=remember{WaypointDb.get(context).points()}
  val flow=remember(dao){dao.observe()}
@@ -80,28 +110,11 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  val filtered=remember(points,categoryFilter,search){points.filter{(categoryFilter.isEmpty()||it.category==categoryFilter)&&(it.name.contains(search,true)||it.category.contains(search,true)||it.notes.contains(search,true))}}
  val ranked=remember(filtered,fix?.latitude,fix?.longitude,order){rankWaypoints(filtered,fix?.latitude,fix?.longitude,WaypointOrder.valueOf(order))}
  val nearest=ranked.filter{it.metrics!=null}.minByOrNull{it.metrics!!.meters}?.point?.id
- // Compose normally keeps the first visible waypoint ID anchored on re-sort.
- // Override that anchor only for the events below, before the next measure.
- var visit by remember { mutableIntStateOf(0) }
- LifecycleStartEffect(Unit) {
-     visit++
-     onStopOrDispose { }
- }
- val anchor = remember { WaypointAnchor() }
  val scrolled by remember { derivedStateOf { listState.canScrollBackward } }
  val blocked = managing || busy || edit != null || remove != null || bulkDelete ||
-     sortMenu || categoryMenu || actionsMenu || listState.isScrollInProgress
- SideEffect {
-     val first = ranked.firstOrNull()?.point?.id
-     if (resetNearest(WaypointOrder.valueOf(order), search.isNotEmpty(), blocked,
-             visit != anchor.visit, fix != null && !anchor.fresh,
-             !listState.canScrollBackward, first != anchor.first)) {
-         listState.requestScrollToItem(0)
-     }
-     anchor.visit = visit
-     anchor.fresh = fix != null
-     anchor.first = first
- }
+     sortMenu || categoryMenu || actionsMenu
+ FollowNearest(listState, ranked.firstOrNull()?.point?.id, fix != null,
+     WaypointOrder.valueOf(order), search.isNotEmpty(), blocked)
  fun create(gps:Boolean){
   val loc=if(gps)currentFix(s) else null
   if(gps&&loc==null){error="No fresh GPS fix";return}
@@ -113,7 +126,6 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  Text(tr("saved waypoints")+" • "+points.size,style=MaterialTheme.typography.titleMedium)
  GpsReading(s,fix)
  }
- if(back!=null)TextButton(onClick=back){Text(tr("Back"))}
  Box{IconButton(onClick={actionsMenu=true}){Text("⋮",style=MaterialTheme.typography.headlineSmall)}
  DropdownMenu(actionsMenu,{actionsMenu=false}){
  DropdownMenuItem(text={Text(tr("Save GPS"))},enabled=fix!=null&&!busy,onClick={actionsMenu=false;create(true)})
@@ -170,7 +182,7 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  edit?.let{p->WaypointEditor(p,{edit=null},{updated->busy=true;scope.launch{try{if(updated.id==0L)dao.insert(updated)else dao.update(updated);edit=null;error=""}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Unable to save waypoint"}finally{busy=false}}},busy)}
  remove?.let{p->AlertDialog(onDismissRequest={if(!busy)remove=null},title={Text(tr("Delete waypoint?"))},text={Text(p.name)},confirmButton={TextButton(enabled=!busy,onClick={busy=true;scope.launch{try{dao.delete(p);remove=null;error=""}catch(e:Exception){error="Unable to delete waypoint"}finally{busy=false}}}){Text(tr("Delete"))}},dismissButton={TextButton(onClick={remove=null},enabled=!busy){Text(tr("Cancel"))}})}
 }
-@Composable private fun BearingGlyph(bearing:Double?){
+@Composable internal fun BearingGlyph(bearing:Double?){
  val ink=MaterialTheme.colorScheme.primary
  val outline=MaterialTheme.colorScheme.outline
  Canvas(Modifier.size(32.dp)){
